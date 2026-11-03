@@ -32,7 +32,7 @@ jobs:
         if: matrix.full-tests
         run: |
           curl -sL https://golangci-lint.run/install.sh |
-              sh -s -- -b $HOME/go/bin v2.13.1
+              sh -s -- -b $HOME/go/bin v2.15.0
           $HOME/go/bin/golangci-lint run
 
       - name: Testing
