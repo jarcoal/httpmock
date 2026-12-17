@@ -262,6 +262,7 @@ func BodyContainsString(substr string) Matcher {
 // See also [github.com/maxatome/tdhttpmock.Header] for powerful
 // header testing.
 func HeaderExists(key string) Matcher {
+	key = http.CanonicalHeaderKey(key)
 	return NewMatcher("",
 		func(req *http.Request) bool {
 			_, ok := req.Header[key]

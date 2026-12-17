@@ -114,6 +114,43 @@ func TestNewMatcher(t *testing.T) {
 		td.Cmp(t, m.Name(), autogenName)
 		td.CmpTrue(t, m.Check(req(t, "pipo", "X-Custom", "zzz")))
 		td.CmpFalse(t, m.Check(req(t, "bingo")))
+
+		for _, key := range []string{"X-Custom", "x-custom", "X-CUSTOM", "x-CuStOm"} {
+			t.Run(key, func(t *testing.T) {
+				m := httpmock.HeaderExists(key)
+				td.Cmp(t, m.Name(), autogenName)
+				name := m.Name()
+				for _, test := range []struct {
+					name   string
+					header http.Header
+					want   bool
+				}{
+					{"Set", req(t, "", "x-custom", "present").Header, true},
+					{"Add", func() http.Header {
+						h := make(http.Header)
+						h.Add("x-custom", "first")
+						h.Add("X-CUSTOM", "second")
+						return h
+					}(), true},
+					{"empty string", req(t, "", "X-Custom", "").Header, true},
+					{"nil slice", http.Header{"X-Custom": nil}, true},
+					{"empty slice", http.Header{"X-Custom": {}}, true},
+					{"absent", make(http.Header), false},
+					{"nil map", nil, false},
+				} {
+					t.Run(test.name, func(t *testing.T) {
+						request, err := http.NewRequest(http.MethodGet, "https://example.test/", nil)
+						td.Require(t).CmpNoError(err)
+						request.Header = test.header
+						before := *request
+						before.Header = request.Header.Clone()
+						td.Cmp(t, m.Check(request), test.want)
+						td.Cmp(t, request, &before, "request is unchanged")
+						td.Cmp(t, m.Name(), name, "matcher name is unchanged")
+					})
+				}
+			})
+		}
 	})
 
 	t.Run("HeaderIs", func(t *testing.T) {

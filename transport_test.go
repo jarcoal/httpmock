@@ -102,6 +102,44 @@ func TestMockTransport(t *testing.T) {
 	}
 }
 
+func TestHeaderExistsMatcherResponder(t *testing.T) {
+	transport := httpmock.NewMockTransport()
+	client := &http.Client{Transport: transport}
+	const url = "https://example.test/header"
+	transport.RegisterMatcherResponder(http.MethodGet, url,
+		httpmock.HeaderExists("x-custom"), httpmock.NewStringResponder(http.StatusOK, "matched"))
+
+	for _, test := range []struct {
+		name    string
+		present bool
+		value   string
+	}{
+		{"present", true, "value"},
+		{"empty", true, ""},
+		{"missing", false, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			req, err := http.NewRequest(http.MethodGet, url, nil)
+			td.Require(t).CmpNoError(err)
+			if test.present {
+				req.Header.Set("X-Custom", test.value)
+			}
+			resp, err := client.Do(req)
+			if !test.present {
+				td.CmpTrue(t, errors.Is(err, httpmock.NoResponderFound))
+				td.CmpNil(t, resp)
+				return
+			}
+			td.Require(t).CmpNoError(err)
+			defer resp.Body.Close() //nolint: errcheck
+			td.Cmp(t, resp.StatusCode, http.StatusOK)
+			body, err := io.ReadAll(resp.Body)
+			td.CmpNoError(t, err)
+			td.Cmp(t, string(body), "matched")
+		})
+	}
+}
+
 func TestRegisterMatcherResponder(t *testing.T) {
 	httpmock.Activate(t)
 
