@@ -110,7 +110,7 @@ func TestNewMatcher(t *testing.T) {
 	})
 
 	t.Run("HeaderExists", func(t *testing.T) {
-		m := httpmock.HeaderExists("X-Custom")
+		m := httpmock.HeaderExists("x-CUSTOM")
 		td.Cmp(t, m.Name(), autogenName)
 		td.CmpTrue(t, m.Check(req(t, "pipo", "X-Custom", "zzz")))
 		td.CmpFalse(t, m.Check(req(t, "bingo")))
