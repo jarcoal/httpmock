@@ -240,7 +240,8 @@ func (r Responder) Then(next Responder) (x Responder) {
 // Len() anymore.
 //
 // Otherwise, r returned response.Body is entirely copied into an
-// internal buffer to get its length, then it is closed. The Body of
+// internal buffer to get its length, then it is closed. Any error
+// encountered while reading the body is returned by the responder. The Body of
 // the [*http.Response] returned by the [Responder] returned by
 // SetContentLength can then be read again to return its content as
 // usual. But keep in mind that each time this [Responder] is called,
@@ -293,7 +294,12 @@ func (r Responder) SetContentLength() Responder {
 		default:
 			bl, ok := nr.Body.(interface{ Len() int })
 			if !ok {
-				copyBody := &dummyReadCloser{orig: nr.Body}
+				body, readErr := io.ReadAll(nr.Body)
+				nr.Body.Close() //nolint: errcheck
+				if readErr != nil {
+					return nil, readErr
+				}
+				copyBody := &dummyReadCloser{orig: body}
 				bl, nr.Body = copyBody, copyBody
 			}
 			nr.ContentLength = int64(bl.Len())
@@ -760,11 +766,6 @@ func (d *dummyReadCloser) setup() {
 			d.body = strings.NewReader(body)
 		case []byte:
 			d.body = bytes.NewReader(body)
-		case io.ReadCloser:
-			var buf bytes.Buffer
-			io.Copy(&buf, body) //nolint: errcheck
-			body.Close()        //nolint: errcheck
-			d.body = bytes.NewReader(buf.Bytes())
 		}
 	}
 }
