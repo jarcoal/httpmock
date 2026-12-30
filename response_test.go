@@ -100,6 +100,37 @@ func TestResponderFromResponses(t *testing.T) {
 	}
 }
 
+func TestResponderResponseHeaders(t *testing.T) {
+	assert := td.Assert(t)
+
+	for _, multiple := range []bool{false, true} {
+		assert.RunAssertRequire(fmt.Sprintf("multiple=%t", multiple), func(assert, require *td.T) {
+			orig := &http.Response{
+				Header:  http.Header{"X-Header": {"original"}},
+				Trailer: http.Header{"X-Trailer": {"original"}},
+			}
+			responder := httpmock.ResponderFromResponse(orig)
+			if multiple {
+				responder = httpmock.ResponderFromMultipleResponses([]*http.Response{orig, orig})
+			}
+
+			first, err := responder(&http.Request{})
+			require.CmpNoError(err)
+			first.Header["X-Header"][0] = "changed"
+			first.Trailer["X-Trailer"][0] = "changed"
+			first.Header.Set("Extra", "added")
+			first.Trailer.Set("Extra", "added")
+
+			second, err := responder(&http.Request{})
+			require.CmpNoError(err)
+			for _, resp := range []*http.Response{orig, second} {
+				assert.Cmp(resp.Header, http.Header{"X-Header": {"original"}})
+				assert.Cmp(resp.Trailer, http.Header{"X-Trailer": {"original"}})
+			}
+		})
+	}
+}
+
 func TestNewNotFoundResponder(t *testing.T) {
 	assert, require := td.AssertRequire(t)
 
