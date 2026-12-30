@@ -281,9 +281,18 @@ func HeaderExists(key string) Matcher {
 // See also [github.com/maxatome/tdhttpmock.Header] for powerful
 // header testing.
 func HeaderIs(key, value string) Matcher {
+	key = http.CanonicalHeaderKey(key)
 	return NewMatcher("",
 		func(req *http.Request) bool {
-			return req.Header.Get(key) == value
+			// A header may carry several values; any of them can
+			// match, not only the first one Header.Get returns.
+			// An absent header never matches, not even "".
+			for _, v := range req.Header[key] {
+				if v == value {
+					return true
+				}
+			}
+			return false
 		})
 }
 
@@ -298,9 +307,17 @@ func HeaderIs(key, value string) Matcher {
 // See also [github.com/maxatome/tdhttpmock.Header] for powerful
 // header testing.
 func HeaderContains(key, substr string) Matcher {
+	key = http.CanonicalHeaderKey(key)
 	return NewMatcher("",
 		func(req *http.Request) bool {
-			return strings.Contains(req.Header.Get(key), substr)
+			// A header may carry several values; any of them can
+			// match, not only the first one Header.Get returns.
+			for _, v := range req.Header[key] {
+				if strings.Contains(v, substr) {
+					return true
+				}
+			}
+			return false
 		})
 }
 
