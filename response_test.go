@@ -959,3 +959,37 @@ func TestLimitedResponderAllowsOverlappingCalls(t *testing.T) {
 	close(release)
 	wg.Wait()
 }
+
+func TestTracedResponderComposesWithHeaderAndContentLength(t *testing.T) {
+	assert, require := td.AssertRequire(t)
+	req, err := http.NewRequest(http.MethodGet, testURL, nil)
+	require.CmpNoError(err)
+
+	for i, responder := range []httpmock.Responder{
+		httpmock.NewStringResponder(200, "hello").
+			Trace(func(args ...interface{}) {}).
+			HeaderSet(http.Header{"X-Test": {"yes"}}),
+		httpmock.NewStringResponder(200, "hello").
+			Trace(func(args ...interface{}) {}).
+			HeaderAdd(http.Header{"X-Test": {"yes"}}),
+		httpmock.NewStringResponder(200, "hello").
+			Trace(func(args ...interface{}) {}).
+			SetContentLength(),
+	} {
+		resp, err := responder(req)
+		require.NotNil(resp)
+		// The Trace sentinel must survive so the transport can log the
+		// call, but it must not be mistaken for a real error.
+		if assert.Isa(err, internal.StackTracer{}) {
+			assert.Nil(err.(internal.StackTracer).Err)
+			assert.NotNil(err.(internal.StackTracer).CustomFn)
+		}
+		if resp.Header.Get("X-Test") != "" {
+			assert.Cmp(resp.Header.Get("X-Test"), "yes")
+		}
+		if i == 2 {
+			assert.Cmp(resp.ContentLength, int64(5))
+			assert.Cmp(resp.Header.Get("Content-Length"), "5")
+		}
+	}
+}
