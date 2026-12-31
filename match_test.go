@@ -122,6 +122,16 @@ func TestNewMatcher(t *testing.T) {
 		td.CmpTrue(t, m.Check(req(t, "pipo", "X-Custom", "zzz")))
 		td.CmpFalse(t, m.Check(req(t, "bingo", "X-Custom", "aaa")))
 		td.CmpFalse(t, m.Check(req(t, "bingo")))
+
+		// A header may carry several values: any of them can match,
+		// not only the first one.
+		r := req(t, "pipo", "X-Custom", "aaa")
+		r.Header.Add("X-Custom", "zzz")
+		td.CmpTrue(t, m.Check(r))
+
+		// An absent header does not match the empty value.
+		td.CmpFalse(t, httpmock.HeaderIs("X-Custom", "").Check(req(t, "bingo")))
+		td.CmpTrue(t, httpmock.HeaderIs("X-Custom", "").Check(req(t, "pipo", "X-Custom", "")))
 	})
 
 	t.Run("HeaderContains", func(t *testing.T) {
@@ -129,6 +139,12 @@ func TestNewMatcher(t *testing.T) {
 		td.Cmp(t, m.Name(), autogenName)
 		td.CmpTrue(t, m.Check(req(t, "pipo", "X-Custom", "aaa zzz bbb")))
 		td.CmpFalse(t, m.Check(req(t, "bingo")))
+
+		// A header may carry several values: any of them can match,
+		// not only the first one.
+		r := req(t, "pipo", "X-Custom", "aaa")
+		r.Header.Add("X-Custom", "bbb zzz")
+		td.CmpTrue(t, m.Check(r))
 	})
 }
 
