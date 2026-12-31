@@ -414,6 +414,28 @@ func TestMatchRouteKey(t *testing.T) {
 		"GET /foo <check-header>")
 }
 
+func TestBodyContainsReplay(t *testing.T) {
+	req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader("first second"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := httpmock.NewBodyCopyOnRead(req.Body)
+	req.Body = body
+	for _, m := range []httpmock.Matcher{
+		httpmock.BodyContainsString("second"),
+		httpmock.BodyContainsBytes([]byte("first")),
+	} {
+		td.CmpTrue(t, m.Check(req))
+		rest, err := io.ReadAll(req.Body)
+		td.CmpNoError(t, err)
+		td.CmpLen(t, rest, 0)
+	}
+	body.Rearm()
+	got, err := io.ReadAll(req.Body)
+	td.CmpNoError(t, err)
+	td.CmpString(t, got, "first second")
+}
+
 func TestBodyCopyOnRead(t *testing.T) {
 	t.Run("non-nil body", func(t *testing.T) {
 		body := io.NopCloser(bytes.NewReader([]byte(`BODY`)))

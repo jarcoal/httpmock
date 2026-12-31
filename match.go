@@ -225,9 +225,7 @@ func NewMatcher(name string, fn MatcherFunc) Matcher {
 func BodyContainsBytes(subslice []byte) Matcher {
 	return NewMatcher("",
 		func(req *http.Request) bool {
-			rearmBody(req)
-			b, err := io.ReadAll(req.Body)
-			return err == nil && bytes.Contains(b, subslice)
+			return bodyContains(req, subslice)
 		})
 }
 
@@ -245,10 +243,22 @@ func BodyContainsBytes(subslice []byte) Matcher {
 func BodyContainsString(substr string) Matcher {
 	return NewMatcher("",
 		func(req *http.Request) bool {
-			rearmBody(req)
-			b, err := io.ReadAll(req.Body)
-			return err == nil && bytes.Contains(b, []byte(substr))
+			return bodyContains(req, []byte(substr))
 		})
+}
+
+func bodyContains(req *http.Request, subslice []byte) bool {
+	if body, ok := req.Body.(*bodyCopyOnRead); ok {
+		body.copy()
+		if buf, ok := body.body.(*buffer); ok {
+			// Search the saved body directly, leaving it consumed as ReadAll would.
+			buf.Seek(0, io.SeekEnd) //nolint:errcheck
+			return bytes.Contains(buf.data, subslice)
+		}
+	}
+	rearmBody(req)
+	b, err := io.ReadAll(req.Body)
+	return err == nil && bytes.Contains(b, subslice)
 }
 
 // HeaderExists returns a [Matcher] checking that request contains
@@ -495,10 +505,11 @@ func rearmBody(req *http.Request) {
 }
 
 type buffer struct {
-	*bytes.Reader
+	bytes.Reader
+	data []byte
 }
 
-func (b buffer) Close() error {
+func (b *buffer) Close() error {
 	return nil
 }
 
@@ -510,16 +521,18 @@ type bodyCopyOnRead struct {
 }
 
 func (b *bodyCopyOnRead) rearm() {
-	if buf, ok := b.body.(buffer); ok {
+	if buf, ok := b.body.(*buffer); ok {
 		buf.Seek(0, io.SeekStart) //nolint:errcheck
 	} // else b.body contains the original body, so don't touch
 }
 
 func (b *bodyCopyOnRead) copy() {
-	if _, ok := b.body.(buffer); !ok && b.body != nil && b.body != http.NoBody {
+	if _, ok := b.body.(*buffer); !ok && b.body != nil && b.body != http.NoBody {
 		buf, _ := io.ReadAll(b.body)
 		b.body.Close() //nolint: errcheck
-		b.body = buffer{bytes.NewReader(buf)}
+		saved := &buffer{data: buf}
+		saved.Reset(buf)
+		b.body = saved
 	}
 }
 
