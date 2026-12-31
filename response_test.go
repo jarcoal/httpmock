@@ -733,6 +733,11 @@ func TestResponder_SetContentLength(t *testing.T) {
 					require.CmpNoError(err)
 					assert.CmpLax(resp.ContentLength, tc.expLen)
 					assert.Cmp(resp.Header.Get("Content-Length"), strconv.Itoa(tc.expLen))
+					if tc.expLen == 0 {
+						assertBody(assert, resp, "")
+					} else {
+						assertBody(assert, resp, "BODY")
+					}
 				})
 			}
 		})
@@ -744,6 +749,41 @@ func TestResponder_SetContentLength(t *testing.T) {
 		assert.Nil(resp)
 		assert.String(err, "an error occurred")
 	})
+}
+
+type partialErrorReadCloser struct {
+	closed bool
+}
+
+func (r *partialErrorReadCloser) Read(p []byte) (int, error) {
+	return copy(p, "part"), io.ErrUnexpectedEOF
+}
+
+func (r *partialErrorReadCloser) Close() error {
+	r.closed = true
+	return nil
+}
+
+func TestResponder_SetContentLengthReadError(t *testing.T) {
+	body := &partialErrorReadCloser{}
+	responder := httpmock.Responder(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{Body: body, StatusCode: http.StatusOK}, nil
+	}).SetContentLength()
+
+	req, err := http.NewRequest(http.MethodGet, "http://foo.bar", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := responder(req)
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("error = %v, want %v", err, io.ErrUnexpectedEOF)
+	}
+	if resp != nil {
+		t.Errorf("response = %v, want nil after incomplete body read", resp)
+	}
+	if !body.closed {
+		t.Error("original body was not closed")
+	}
 }
 
 func TestResponder_HeaderAddSet(t *testing.T) {
