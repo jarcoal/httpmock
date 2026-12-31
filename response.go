@@ -222,6 +222,18 @@ func (r Responder) Then(next Responder) (x Responder) {
 	return
 }
 
+// callResponder calls r and separates a real error from the success
+// sentinel [Responder.Trace] returns so the transport can log the call:
+// the sentinel is returned as the third value and must be passed back
+// unchanged by wrappers, instead of being mistaken for a failure.
+func callResponder(r Responder, req *http.Request) (resp *http.Response, err error, trace error) {
+	resp, err = r(req)
+	if st, ok := err.(internal.StackTracer); ok && st.Err == nil {
+		return resp, nil, err
+	}
+	return resp, err, nil
+}
+
 // SetContentLength returns a new [Responder] based on r that ensures
 // the returned [*http.Response] ContentLength field and
 // Content-Length header are set to the right value.
@@ -279,9 +291,12 @@ func (r Responder) Then(next Responder) (x Responder) {
 // been read by the first call.
 func (r Responder) SetContentLength() Responder {
 	return func(req *http.Request) (*http.Response, error) {
-		resp, err := r(req)
+		resp, err, trace := callResponder(r, req)
 		if err != nil {
 			return nil, err
+		}
+		if resp == nil {
+			return nil, trace
 		}
 		nr := *resp
 		switch nr.Body {
@@ -303,7 +318,7 @@ func (r Responder) SetContentLength() Responder {
 		}
 		nr.Header = nr.Header.Clone()
 		nr.Header.Set("Content-Length", strconv.FormatInt(nr.ContentLength, 10))
-		return &nr, nil
+		return &nr, trace
 	}
 }
 
@@ -316,9 +331,12 @@ func (r Responder) SetContentLength() Responder {
 // See also [Responder.HeaderSet] and [Responder.SetContentLength].
 func (r Responder) HeaderAdd(h http.Header) Responder {
 	return func(req *http.Request) (*http.Response, error) {
-		resp, err := r(req)
+		resp, err, trace := callResponder(r, req)
 		if err != nil {
 			return nil, err
+		}
+		if resp == nil {
+			return nil, trace
 		}
 		nr := *resp
 		if nr.Header == nil {
@@ -335,7 +353,7 @@ func (r Responder) HeaderAdd(h http.Header) Responder {
 			}
 			nr.Header[k] = append(nr.Header[k], v...)
 		}
-		return &nr, nil
+		return &nr, trace
 	}
 }
 
@@ -348,9 +366,12 @@ func (r Responder) HeaderAdd(h http.Header) Responder {
 // See also [Responder.HeaderAdd] and [Responder.SetContentLength].
 func (r Responder) HeaderSet(h http.Header) Responder {
 	return func(req *http.Request) (*http.Response, error) {
-		resp, err := r(req)
+		resp, err, trace := callResponder(r, req)
 		if err != nil {
 			return nil, err
+		}
+		if resp == nil {
+			return nil, trace
 		}
 		nr := *resp
 		if nr.Header == nil {
@@ -365,7 +386,7 @@ func (r Responder) HeaderSet(h http.Header) Responder {
 			}
 			nr.Header[k] = append([]string(nil), v...)
 		}
-		return &nr, nil
+		return &nr, trace
 	}
 }
 
