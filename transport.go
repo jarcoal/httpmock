@@ -692,7 +692,7 @@ found:
 				if mr.responder == nil {
 					rr.responders = rr.responders.remove(mr.matcher.name)
 					if rr.responders == nil {
-						copy(m.regexpResponders[:i], m.regexpResponders[i+1:])
+						copy(m.regexpResponders[i:], m.regexpResponders[i+1:])
 						m.regexpResponders[len(m.regexpResponders)-1] = regexpResponder{}
 						m.regexpResponders = m.regexpResponders[:len(m.regexpResponders)-1]
 					} else {

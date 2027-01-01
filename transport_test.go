@@ -992,6 +992,20 @@ func TestRegisterResponderWithQueryPanic(t *testing.T) {
 	}
 }
 
+func TestRemoveRegexpResponder(t *testing.T) {
+	m := httpmock.NewMockTransport()
+	r := httpmock.NewStringResponder(200, "ok")
+	m.RegisterResponder("GET", "=~^/one$", r)
+	m.RegisterResponder("GET", "=~^/two$", r)
+	m.RegisterResponder("GET", "=~^/three$", r)
+
+	m.RegisterResponder("GET", "=~^/two$", nil)
+	td.Cmp(t, m.Responders(), []string{"GET =~^/one$", "GET =~^/three$"})
+
+	m.RegisterResponder("GET", "=~^/one$", nil)
+	td.Cmp(t, m.Responders(), []string{"GET =~^/three$"})
+}
+
 func TestRegisterRegexpResponder(t *testing.T) {
 	httpmock.Activate(t)
 
